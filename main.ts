@@ -7,11 +7,22 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync } from 'node:fs';
+import { copyFileSync, readFileSync } from 'node:fs';
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
-copyFileSync(new URL('./entry.png', import.meta.url), join(process.env.MAKEFUN_OUTPUT_DIR ?? '/output', 'entry.png'));
+// Verify the picture before copying: it must be a real PNG at exactly 1024x1024, the size this entry was built at.
+// A wrong or corrupt file fails loudly here instead of silently shipping bad bytes to the gate.
+const source = new URL('./entry.png', import.meta.url);
+const sourceBytes = readFileSync(source);
+const sourceSize = pictureSize(sourceBytes);
+if (sourceSize === null || sourceSize.width !== 1024 || sourceSize.height !== 1024) {
+  throw new Error(`entry.png must be a 1024x1024 PNG, got ${sourceSize === null ? 'an unreadable file' : `${sourceSize.width}x${sourceSize.height}`}`);
+}
+const target = join(process.env.MAKEFUN_OUTPUT_DIR ?? '/output', 'entry.png');
+copyFileSync(source, target);
+console.log(`wrote ${target} (${sourceBytes.length} bytes, sha256 ${createHash('sha256').update(sourceBytes).digest('hex')})`);
 
 // The gate's limits (reference/gate.json). The gate refuses a picture past them, not this program, which copies it
 // either way; it names on stderr each limit entry.png is past, so a local run shows it before you submit.
